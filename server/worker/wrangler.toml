@@ -1,0 +1,23 @@
+name = "seiryokuzu"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# 静的アセット（web/dist）を同じ Worker から配る。
+# /api/* 以外はすべてここが応答し、見つからないパスは index.html を返す。
+[assets]
+directory = "../../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "seiryokuzu"
+database_id = "PUT_YOUR_D1_DATABASE_ID_HERE"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "seiryokuzu-media"
+
+[vars]
+# 空のままだと aud の照合をしない。本番では必ず入れる。
+GOOGLE_CLIENT_ID = ""

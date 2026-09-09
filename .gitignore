@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+.wrangler/
+server/php/data/
+server/php/public/uploads/
+*.log
+.DS_Store

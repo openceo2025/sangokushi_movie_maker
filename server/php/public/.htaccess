@@ -1,0 +1,23 @@
+# SPA + API を1つのドキュメントルートで動かすための最小構成。
+RewriteEngine On
+
+# Authorization ヘッダを PHP に渡す（CGI/FastCGI で落ちるため）
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# /api/* は PHP へ
+RewriteRule ^api/(.*)$ ../api/index.php [L,QSA]
+
+# 実ファイル・実ディレクトリはそのまま
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# それ以外は SPA の index.html
+RewriteRule ^ index.html [L]
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css|woff2|png|jpg|webp|svg)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>

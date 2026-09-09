@@ -1,0 +1,7 @@
+{
+  "name": "seiryokuzu-sites",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "npm --prefix web run build && node scripts/build-sites.mjs" },
+  "devDependencies": { "drizzle-kit": "0.31.4", "drizzle-orm": "0.44.5" }
+}
