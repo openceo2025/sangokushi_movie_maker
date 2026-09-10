@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { deleteProject, listProjects, makeProject } from '../project'
+import { deleteProject, duplicateProject, listProjects, makeProject, saveProject } from '../project'
 import { GRANULARITIES } from '../time'
 import type { Account } from '../lib/auth'
 import { isAuthConfigured, renderGoogleButton, signInAsGuest, signOut } from '../lib/auth'
 import { MAX_COUNTRIES } from '../geo/continent'
-import { downloadProjectBackup } from '../lib/backup'
+import { downloadProjectBackup, readProjectBackup } from '../lib/backup'
 import type { Granularity, Project } from '../types'
 
 interface Props {
@@ -219,6 +219,30 @@ function SetupModal({
 export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: Props) {
   const [projects, setProjects] = useState<Project[]>(() => listProjects())
   const [setup, setSetup] = useState(false)
+  const [importMessage, setImportMessage] = useState<{ text: string; error?: boolean } | null>(null)
+  const [importing, setImporting] = useState(false)
+  const importInput = useRef<HTMLInputElement | null>(null)
+
+  const importBackup = async (file: File | undefined) => {
+    if (!file) return
+    setImporting(true)
+    setImportMessage(null)
+    try {
+      const source = await readProjectBackup(file)
+      // Always create a new id: importing must never overwrite a work already on this device.
+      const imported = duplicateProject(source, source.title || 'インポートした作品')
+      saveProject(imported)
+      setProjects(listProjects())
+      setImportMessage({ text: `「${imported.title || '無題'}」を読み込みました。既存の作品はそのままです。` })
+    } catch (error) {
+      setImportMessage({
+        text: error instanceof Error ? error.message : 'バックアップを読み込めませんでした',
+        error: true,
+      })
+    } finally {
+      setImporting(false)
+    }
+  }
 
   return (
     <div className="shell">
@@ -247,12 +271,40 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
           </p>
         </div>
 
-        {!account ? (
-          <SignInCard setAccount={setAccount} />
-        ) : (
-          <button className="btn primary block" onClick={() => setSetup(true)}>
-            ＋ 新しく作る
+        {!account && <SignInCard setAccount={setAccount} />}
+        <div className="row wrap" style={{ marginTop: account ? 0 : 12 }}>
+          {account && (
+            <button className="btn primary" style={{ flex: 1 }} onClick={() => setSetup(true)}>
+              ＋ 新しく作る
+            </button>
+          )}
+          <button
+            className={'btn' + (!account ? ' primary' : '')}
+            style={{ flex: 1 }}
+            disabled={importing}
+            onClick={() => importInput.current?.click()}
+          >
+            {importing ? '読み込み中…' : 'JSONを読み込む'}
           </button>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              void importBackup(file)
+            }}
+          />
+        </div>
+        {importMessage && (
+          <div
+            className="faint"
+            style={{ color: importMessage.error ? '#ff8b82' : '#8ed6a9', marginTop: 8 }}
+          >
+            {importMessage.text}
+          </div>
         )}
 
         <div className="section-title" style={{ marginTop: 24 }}>
@@ -310,7 +362,7 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
           編集中のデータはこの端末のブラウザに保存されます。共有すると、そのときの内容がクラウドに
           コピーされ、リンクを知っている人が再生できるようになります。
           「バックアップ」で作品データをJSONファイルとして端末に保存できます。Google連携は不要です。
-          ファイルを読み込む機能はまだありません。
+          「JSONを読み込む」で、保存しておいたバックアップを別作品として復元できます。読み込みで既存作品は上書きされません。
           <br />
           アップロードする画像は、あなたが権利を持っているものだけにしてください。
         </div>

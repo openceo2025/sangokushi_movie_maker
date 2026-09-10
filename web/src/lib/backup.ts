@@ -1,3 +1,4 @@
+import { isProject } from '../project'
 import type { Project } from '../types'
 
 /** Read only: export the current editor snapshot, including embedded images. */
@@ -24,4 +25,29 @@ export function downloadProjectBackup(project: Project): void {
     // Give the browser time to consume the download before releasing the blob.
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
+}
+
+/** Validate an exported JSON document without touching browser storage. */
+export function parseProjectBackup(contents: string): Project {
+  let value: unknown
+  try {
+    value = JSON.parse(contents)
+  } catch {
+    throw new Error('JSONファイルを読み取れませんでした')
+  }
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    (value as { format?: unknown }).format !== 'seiryokuzu-project-backup' ||
+    (value as { version?: unknown }).version !== 1 ||
+    !isProject((value as { project?: unknown }).project)
+  ) {
+    throw new Error('このファイルは勢力図メーカーのバックアップではありません')
+  }
+  return (value as { project: Project }).project
+}
+
+export async function readProjectBackup(file: File): Promise<Project> {
+  if (file.size > 50 * 1024 * 1024) throw new Error('ファイルが大きすぎます')
+  return parseProjectBackup(await file.text())
 }

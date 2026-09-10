@@ -5,7 +5,7 @@ async function load(entry) {
   const result = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node' })
   return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'))
 }
-const { downloadProjectBackup } = await load('web/src/lib/backup.ts')
+const { downloadProjectBackup, parseProjectBackup } = await load('web/src/lib/backup.ts')
 const { makeProject, loadProject } = await load('web/src/project.ts')
 const saved = makeProject({ title: '保存済み', granularity: 'month', startYear: 2026, startMonth: 1, startDay: 1, stepCount: 24, countryCount: 3 })
 saved.countries[0].keys[0].icon = 'data:image/png;base64,aGVsbG8='
@@ -33,6 +33,9 @@ const backup = JSON.parse(await blob.text())
 assert.deepEqual(backup.project, current)
 assert.equal(backup.format, 'seiryokuzu-project-backup')
 assert.equal(backup.version, 1)
+assert.deepEqual(parseProjectBackup(JSON.stringify(backup)), current)
+assert.throws(() => parseProjectBackup('{}'), /バックアップ/)
+assert.throws(() => parseProjectBackup('not json'), /JSON/)
 assert.equal(JSON.stringify(current), before)
 assert.deepEqual(loadProject(saved.id), saved)
 assert.ok(clicked && removed)
