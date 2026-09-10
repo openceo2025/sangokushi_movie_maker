@@ -1,5 +1,6 @@
 import { MAX_COUNTRIES } from './geo/continent'
 import { uid } from './tracks'
+import { DEFAULT_STEP_SECONDS } from './duration'
 import { COUNTRY_PALETTE, type Country, type Granularity, type Project } from './types'
 
 const STORE_KEY = 'skm.projects.v1'
@@ -42,7 +43,8 @@ export function makeProject(input: NewProjectInput): Project {
     startMonth: input.startMonth,
     startDay: input.startDay,
     stepCount: input.stepCount,
-    stepSeconds: 0.6,
+    stepSeconds: DEFAULT_STEP_SECONDS,
+    durationKeys: [{ t: 0, seconds: DEFAULT_STEP_SECONDS }],
     eras: [{ id: uid('era'), start: 0, end: input.stepCount, name: '' }],
     captions: [],
     countries,

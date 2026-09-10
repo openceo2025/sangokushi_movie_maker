@@ -12,6 +12,17 @@ import { ApiError, shareProject } from '../lib/api'
 import type { Account } from '../lib/auth'
 import { useProjectStore } from '../lib/store'
 import { downloadProjectBackup } from '../lib/backup'
+import {
+  durationAt,
+  durationKeyAt,
+  durationLabel,
+  durationKeysFor,
+  normalizeDurationKeys,
+  removeDurationKey,
+  secondsFromSpeedPercent,
+  speedPercentFromSeconds,
+  upsertDurationKey,
+} from '../duration'
 import { buildScene, placementAt, buildCountryStates } from '../render/scene'
 import { fullLabel } from '../time'
 import { clampSpan, normalizeEras } from '../tracks'
@@ -69,6 +80,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
   const [toast, setToast] = useState<string | null>(null)
 
   const stageEl = useRef<HTMLDivElement | null>(null)
+  const eventInspectorRef = useRef<HTMLDivElement | null>(null)
   const dragPushed = useRef(false)
   const step = Math.floor(time)
 
@@ -88,7 +100,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
       const dt = (now - last) / 1000
       last = now
       setTime((t) => {
-        const next = t + dt / Math.max(0.05, project.stepSeconds)
+        const next = t + dt / Math.max(0.05, durationAt(project, t))
         if (next >= project.stepCount - 0.001) {
           setPlaying(false)
           return project.stepCount - 0.001
@@ -99,7 +111,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, project.stepSeconds, project.stepCount])
+  }, [playing, project, project.stepCount])
 
   const seek = useCallback(
     (s: number) => {
@@ -194,6 +206,19 @@ export default function Editor({ project: initial, account, onExit }: Props) {
   // --- イベント -------------------------------------------------------------
   const selectedEvent =
     selection?.type === 'event' ? project.events.find((e) => e.id === selection.id) ?? null : null
+
+  // イベントのインスペクターは、外側のステージだけでなく、サイドパネルや
+  // ヘッダーなど別の場所を押したときにも閉じる。
+  useEffect(() => {
+    if (!selectedEvent) return
+    const onOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Node && eventInspectorRef.current?.contains(target)) return
+      setSelection(null)
+    }
+    document.addEventListener('pointerdown', onOutsidePointerDown)
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown)
+  }, [selectedEvent?.id, setSelection])
 
   const addEventOfKind = (kind: EventKind) => {
     setEventMenu(false)
@@ -308,7 +333,11 @@ export default function Editor({ project: initial, account, onExit }: Props) {
               </div>
 
               {selectedEvent && (
-                <div className="inspector" onPointerDown={(e) => e.stopPropagation()}>
+                <div
+                  className="inspector"
+                  ref={eventInspectorRef}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
                   <div className="row" style={{ marginBottom: 6 }}>
                     <strong style={{ fontSize: 12 }}>
                       {EVENT_SPECS[selectedEvent.kind].icon} {EVENT_SPECS[selectedEvent.kind].label}
@@ -497,21 +526,51 @@ export default function Editor({ project: initial, account, onExit }: Props) {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2>この作品の設定</h2>
             <label className="field" style={{ marginTop: 14 }}>
-              <span>1ステップの長さ（秒） {project.stepSeconds.toFixed(2)}</span>
+              <span>
+                この「{GRANULARITY_LABEL[project.granularity]}」の再生速度{' '}
+                {speedPercentFromSeconds(durationAt(project, time))}%
+              </span>
               <input
                 type="range"
-                min={0.15}
-                max={2}
-                step={0.05}
-                value={project.stepSeconds}
+                min={25}
+                max={400}
+                step={5}
+                value={speedPercentFromSeconds(durationAt(project, time))}
                 onChange={(e) =>
-                  update((p) => ({ ...p, stepSeconds: Number(e.target.value) }), 'replace')
+                  update(
+                    (p) => upsertDurationKey(p, step, secondsFromSpeedPercent(Number(e.target.value))),
+                    'replace',
+                  )
                 }
               />
               <span className="faint">
-                全体でおよそ {(project.stepCount * project.stepSeconds).toFixed(0)} 秒
+                {durationLabel(durationAt(project, time))}。いまの位置にキーを打ち、次のキーまで適用します。
               </span>
             </label>
+            <div className="card" style={{ marginTop: 4, marginBottom: 14 }}>
+              <div className="row">
+                <span className="faint">この作品の速度キー</span>
+                <div className="spacer" />
+                <button
+                  className="btn sm ghost danger"
+                  disabled={step === 0 || !durationKeyAt(project, step)}
+                  onClick={() => update((p) => removeDurationKey(p, step))}
+                >
+                  このキーを削除
+                </button>
+              </div>
+              <div className="faint" style={{ marginTop: 8, lineHeight: 1.7 }}>
+                {durationKeysFor(project).map((key, i, keys) => {
+                  const next = keys[i + 1]?.t ?? project.stepCount
+                  return (
+                    <div key={key.t}>
+                      {fullLabel(project, key.t)} 〜 {fullLabel(project, Math.max(key.t, next - 1))}：{' '}
+                      {speedPercentFromSeconds(key.seconds)}%（{durationLabel(key.seconds)}）
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
             <label className="field">
               <span>ステップ数（全体の長さ）</span>
               <input
@@ -531,6 +590,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
                     warlords: p.warlords.map((w) => ({ ...w, ...clampSpan(w, n) })),
                     events: p.events.map((ev) => ({ ...ev, ...clampSpan(ev, n) })),
                     relations: p.relations.map((r) => ({ ...r, ...clampSpan(r, n) })),
+                    durationKeys: normalizeDurationKeys(p, n),
                   }))
                   setTime((t) => Math.min(t, n - 1))
                 }}

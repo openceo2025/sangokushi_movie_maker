@@ -105,6 +105,13 @@ export interface Relation {
   end: number
 }
 
+/** 再生速度。t の位置から次のキー直前まで適用する。 */
+export interface DurationKey {
+  t: number
+  /** 1ステップにかける秒数。小さいほど速い。 */
+  seconds: number
+}
+
 export interface Project {
   id: string
   version: 1
@@ -116,6 +123,8 @@ export interface Project {
   stepCount: number
   /** 1ステップを何秒かけて再生するか。 */
   stepSeconds: number
+  /** 新しい作品で使う再生速度キー。旧作品では未設定でも stepSeconds を使う。 */
+  durationKeys?: DurationKey[]
   /** 常に [0, stepCount) を隙間なく覆う。 */
   eras: EraSegment[]
   captions: CaptionSegment[]
@@ -135,7 +144,7 @@ export interface RelationSpec {
 
 export const RELATION_SPECS: Record<RelationKind, RelationSpec> = {
   friendly: { label: '友好', icon: '🤝', directed: false, color: '#4b8ef0' },
-  hostile: { label: '対立', icon: '⚔', directed: false, color: '#e2483c' },
+  hostile: { label: '対立', icon: '⚔︎', directed: false, color: '#b52f2a' },
   mutual: { label: '両想い', icon: '💞', directed: false, color: '#e05fa0' },
   severed: { label: '絶縁', icon: '🚫', directed: false, color: '#8b93a1' },
   affection: { label: '好意', icon: '💗', directed: true, color: '#e05fa0' },

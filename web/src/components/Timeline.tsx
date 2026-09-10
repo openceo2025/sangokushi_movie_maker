@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { shortLabel, tickStride } from '../time'
+import { durationKeysFor, speedPercentFromSeconds } from '../duration'
 import type { Project } from '../types'
 
 interface Props {
@@ -42,6 +43,7 @@ export default function Timeline({
     width: ((end - start) / total) * 100 + '%',
   })
   const playheadLeft = (Math.min(time, total - 0.001) / total) * 100 + '%'
+  const durationKeys = durationKeysFor(project)
 
   return (
     <div className="timeline">
@@ -109,6 +111,25 @@ export default function Timeline({
             <div className="playhead" style={{ left: playheadLeft }} />
           </div>
         </div>
+        <div className="lane">
+          <div className="track">
+            {durationKeys.map((key, i) => {
+              const end = durationKeys[i + 1]?.t ?? total
+              return (
+                <button
+                  key={key.t}
+                  className="clip duration"
+                  style={spanStyle(key.t, end)}
+                  onClick={() => onSeek(key.t)}
+                  title={`${speedPercentFromSeconds(key.seconds)}%（${key.seconds.toFixed(2)}秒 / 1ステップ）`}
+                >
+                  {speedPercentFromSeconds(key.seconds)}%
+                </button>
+              )
+            })}
+            <div className="playhead" style={{ left: playheadLeft }} />
+          </div>
+        </div>
       </div>
 
       <div className="lane-legend">
@@ -119,6 +140,10 @@ export default function Timeline({
         <span>
           <i className="k caption" />
           字幕
+        </span>
+        <span>
+          <i className="k duration" />
+          再生速度
         </span>
         <span className="muted">クリップを押すとその頭に移動します</span>
       </div>

@@ -174,27 +174,6 @@ export default function Stage({
           )
         })}
 
-        {scene.relations.map((r) => {
-          const spec = RELATION_SPECS[r.kind]
-          const { from, to, ux, uy } = shortenLine(r.from, r.to, 7.5, 7.5)
-          if (Math.hypot(to.x - from.x, to.y - from.y) < 3) return null
-          return (
-            <g key={r.id} opacity={r.opacity}>
-              <line
-                x1={from.x}
-                y1={from.y}
-                x2={to.x}
-                y2={to.y}
-                stroke={spec.color}
-                strokeWidth={0.85}
-                strokeLinecap="round"
-                strokeDasharray={r.kind === 'severed' ? '2 1.6' : undefined}
-              />
-              <polygon points={arrowPoints(to, ux, uy)} fill={spec.color} />
-              {!spec.directed && <polygon points={arrowPoints(from, -ux, -uy)} fill={spec.color} />}
-            </g>
-          )
-        })}
       </svg>
 
       <div className="layer">
@@ -239,35 +218,13 @@ export default function Stage({
           )
         })}
 
-        {scene.relations.map((r) => {
-          const spec = RELATION_SPECS[r.kind]
-          return (
-            <div key={r.id} className="relation-icon" style={{ ...pct(r.mid), opacity: r.opacity }}>
-              <div
-                className="puck"
-                style={{
-                  width: 'calc(var(--u) * 5)',
-                  height: 'calc(var(--u) * 5)',
-                  fontSize: 'calc(var(--u) * 2.8)',
-                  border: `calc(var(--u) * 0.4) solid ${spec.color}`,
-                }}
-              >
-                {spec.icon}
-              </div>
-              <div className="label" style={{ background: spec.color }}>
-                {spec.label}
-              </div>
-            </div>
-          )
-        })}
-
         {scene.events.map((e) => {
           const spec = EVENT_SPECS[e.kind]
           const sel = selection?.type === 'event' && selection.id === e.id
           return (
             <div
               key={e.id}
-              className={'chip' + (sel ? ' selected' : '')}
+              className={'chip event-chip' + (sel ? ' selected' : '')}
               style={{ ...pct(e.pos), opacity: e.opacity, cursor: interactive ? 'grab' : 'default' }}
               onPointerDown={(ev) => startDrag(ev, { type: 'event', id: e.id })}
             >
@@ -294,7 +251,7 @@ export default function Stage({
           return (
             <div
               key={w.id}
-              className={'chip' + (sel ? ' selected' : '')}
+              className={'chip warlord-chip' + (sel ? ' selected' : '')}
               style={{ ...pct(w.pos), opacity: w.opacity, cursor: interactive ? 'grab' : 'default' }}
               onPointerDown={(ev) => startDrag(ev, { type: 'warlord', id: w.id })}
             >
@@ -319,6 +276,63 @@ export default function Stage({
         {scene.unit && <div className="badge right">{scene.unit}</div>}
         {scene.era && <div className="era-title">{scene.era}</div>}
         {scene.caption && <div className="caption-band">{scene.caption}</div>}
+      </div>
+
+      {/* 関係線は背景SVGから分離し、武将・イベントより上のレイヤーに置く。 */}
+      <svg
+        className="relation-overlay"
+        viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {scene.relations.map((r) => {
+          const spec = RELATION_SPECS[r.kind]
+          const { from, to, ux, uy } = shortenLine(r.from, r.to, 7.5, 7.5)
+          if (Math.hypot(to.x - from.x, to.y - from.y) < 3) return null
+          return (
+            <g key={r.id} opacity={r.opacity}>
+              <line
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                stroke={spec.color}
+                strokeWidth={1.15}
+                strokeLinecap="round"
+                strokeDasharray={r.kind === 'severed' ? '2 1.6' : undefined}
+              />
+              <polygon points={arrowPoints(to, ux, uy)} fill={spec.color} />
+              {!spec.directed && <polygon points={arrowPoints(from, -ux, -uy)} fill={spec.color} />}
+            </g>
+          )
+        })}
+      </svg>
+
+      <div className="relation-icons">
+        {scene.relations.map((r) => {
+          const spec = RELATION_SPECS[r.kind]
+          const hostile = r.kind === 'hostile'
+          return (
+            <div key={r.id} className="relation-icon" style={{ ...pct(r.mid), opacity: r.opacity }}>
+              <div
+                className="puck"
+                style={{
+                  width: 'calc(var(--u) * 5)',
+                  height: 'calc(var(--u) * 5)',
+                  fontSize: 'calc(var(--u) * 2.8)',
+                  color: hostile ? '#fff' : spec.color,
+                  background: hostile ? spec.color : '#fff',
+                  border: `calc(var(--u) * 0.4) solid ${spec.color}`,
+                }}
+              >
+                {spec.icon}
+              </div>
+              <div className="label" style={{ background: spec.color }}>
+                {spec.label}
+              </div>
+            </div>
+          )
+        })}
       </div>
 
       {children}

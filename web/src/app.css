@@ -263,6 +263,7 @@ textarea {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 10;
 }
 
 .badge {
@@ -354,6 +355,14 @@ textarea {
   touch-action: none;
 }
 
+.chip.warlord-chip {
+  z-index: 30;
+}
+
+.chip.event-chip {
+  z-index: 50;
+}
+
 .chip.dragging {
   cursor: grabbing;
   z-index: 30;
@@ -421,6 +430,19 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 1px;
+  pointer-events: none;
+  z-index: 90;
+}
+
+.relation-icons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+}
+
+.relation-overlay {
+  z-index: 80;
   pointer-events: none;
 }
 
@@ -585,6 +607,11 @@ textarea {
   border: 1px solid #3e6491;
 }
 
+.lane-legend .k.duration {
+  background: #4c3c69;
+  border: 1px solid #7859a0;
+}
+
 .lane .track {
   position: relative;
   flex: 1;
@@ -617,6 +644,11 @@ textarea {
 .clip.caption {
   background: #2b4664;
   border-color: #3e6491;
+}
+
+.clip.duration {
+  background: #4c3c69;
+  border-color: #7859a0;
 }
 
 .clip.selected {
@@ -890,7 +922,7 @@ input[type='color'] {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 9px 10px;
-  z-index: 25;
+  z-index: 200;
   pointer-events: auto;
   backdrop-filter: blur(4px);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);

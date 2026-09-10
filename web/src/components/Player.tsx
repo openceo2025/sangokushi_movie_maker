@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildScene } from '../render/scene'
+import { durationAt } from '../duration'
 import { fullLabel } from '../time'
 import { STAGE_H, STAGE_W, type Project } from '../types'
 import Stage from './Stage'
@@ -51,7 +52,7 @@ export default function Player({ project, startAt = 0, onClose, onRemix, remixLa
       const dt = (now - last) / 1000
       last = now
       setTime((t) => {
-        const next = t + dt / Math.max(0.05, project.stepSeconds)
+        const next = t + dt / Math.max(0.05, durationAt(project, t))
         if (next >= project.stepCount - 0.001) {
           setPlaying(false)
           return project.stepCount - 0.001
@@ -62,7 +63,7 @@ export default function Player({ project, startAt = 0, onClose, onRemix, remixLa
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, project.stepSeconds, project.stepCount])
+  }, [playing, project, project.stepCount])
 
   const poke = useCallback(() => {
     setShowControls(true)
