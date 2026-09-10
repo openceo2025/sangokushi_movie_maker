@@ -11,6 +11,7 @@ import {
 import { ApiError, shareProject } from '../lib/api'
 import type { Account } from '../lib/auth'
 import { useProjectStore } from '../lib/store'
+import { downloadProjectBackup } from '../lib/backup'
 import { buildScene, placementAt, buildCountryStates } from '../render/scene'
 import { fullLabel } from '../time'
 import { clampSpan, normalizeEras } from '../tracks'
@@ -254,6 +255,16 @@ export default function Editor({ project: initial, account, onExit }: Props) {
         />
         <button className="icon-btn" onClick={() => setSettings(true)} aria-label="設定">
           ⚙
+        </button>
+        <button className="btn sm" title="編集中の内容をJSONファイルに保存" onClick={() => {
+          try {
+            downloadProjectBackup(project)
+            showToast('バックアップのダウンロードを開始しました')
+          } catch {
+            showToast('バックアップを作成できませんでした。もう一度お試しください')
+          }
+        }}>
+          バックアップ
         </button>
         <button className="btn sm primary" onClick={doShare}>
           共有

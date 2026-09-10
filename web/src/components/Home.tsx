@@ -4,6 +4,7 @@ import { GRANULARITIES } from '../time'
 import type { Account } from '../lib/auth'
 import { isAuthConfigured, renderGoogleButton, signInAsGuest, signOut } from '../lib/auth'
 import { MAX_COUNTRIES } from '../geo/continent'
+import { downloadProjectBackup } from '../lib/backup'
 import type { Granularity, Project } from '../types'
 
 interface Props {
@@ -279,6 +280,19 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
                 </button>
               )}
               <button
+                className="btn sm"
+                title="この作品をJSONファイルに保存"
+                onClick={() => {
+                  try {
+                    downloadProjectBackup(p)
+                  } catch {
+                    alert('バックアップを作成できませんでした。もう一度お試しください')
+                  }
+                }}
+              >
+                バックアップ
+              </button>
+              <button
                 className="btn sm ghost danger"
                 onClick={() => {
                   if (!confirm(`「${p.title || '無題'}」を削除しますか？`)) return
@@ -295,6 +309,8 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
         <div className="faint" style={{ marginTop: 24, lineHeight: 1.8 }}>
           編集中のデータはこの端末のブラウザに保存されます。共有すると、そのときの内容がクラウドに
           コピーされ、リンクを知っている人が再生できるようになります。
+          「バックアップ」で作品データをJSONファイルとして端末に保存できます。Google連携は不要です。
+          ファイルを読み込む機能はまだありません。
           <br />
           アップロードする画像は、あなたが権利を持っているものだけにしてください。
         </div>
