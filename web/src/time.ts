@@ -91,7 +91,7 @@ export function shortLabel(origin: TimeOrigin, step: number): string {
 /** その1ステップを一意に表す表記。「2025年4月」など。 */
 export function fullLabel(origin: TimeOrigin, step: number): string {
   const b = timeBadges(origin, step)
-  return b.unit ? b.upper + b.unit : b.upper
+  return origin.granularity === 'year' || origin.granularity === 'decade' ? b.unit : b.upper + b.unit
 }
 
 /** 目盛りの間引き幅。 */

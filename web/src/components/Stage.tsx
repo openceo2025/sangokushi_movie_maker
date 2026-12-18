@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
 import { CONTINENT, ISLANDS, polygonPath } from '../geo/continent'
 import type { Scene } from '../render/scene'
 import { EVENT_SPECS, RELATION_SPECS, STAGE_H, STAGE_W, type Vec } from '../types'
@@ -65,6 +65,7 @@ export default function Stage({
   onMove,
   children,
 }: Props) {
+  const atlasId = useId().replace(/:/g, '')
   const el = useRef<HTMLDivElement | null>(null)
   const drag = useRef<{ type: 'warlord' | 'event'; id: string; pointerId: number; moved: boolean } | null>(
     null,
@@ -137,12 +138,15 @@ export default function Stage({
     >
       <svg viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} preserveAspectRatio="none">
         <defs>
-          <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#cddae6" />
-            <stop offset="100%" stopColor="#b9cad9" />
+          <linearGradient id={atlasId+'sea'} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#dde7e0" />
+            <stop offset="100%" stopColor="#b2cac6" />
           </linearGradient>
+          <pattern id={atlasId+'grid'} width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none" stroke="#55766b" strokeWidth=".16" opacity=".22"/></pattern>
         </defs>
-        <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#seaGrad)" />
+        <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill={'url(#'+atlasId+'sea)'} />
+        <rect width={STAGE_W} height={STAGE_H} fill={'url(#'+atlasId+'grid)'}/>
+        <path d={polygonPath(CONTINENT)} fill="none" stroke="#7d9e93" strokeWidth="2" opacity=".34"/>
         {ISLANDS.map((poly, i) => (
           <path key={'is' + i} d={polygonPath(poly)} fill="#e6e2d9" stroke="#a8b6c3" strokeWidth={0.2} />
         ))}
@@ -197,7 +201,7 @@ export default function Stage({
               style={{
                 ...pct(anchor),
                 color: darken(c.color, 0.45),
-                opacity: 0.45 * c.existence,
+                opacity: 0.76 * c.existence,
                 fontSize: `calc(var(--u) * ${size.toFixed(2)})`,
               }}
             >

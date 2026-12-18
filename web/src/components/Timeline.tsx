@@ -28,7 +28,7 @@ export default function Timeline({
       if (!node) return
       const r = node.getBoundingClientRect()
       const u = Math.max(0, Math.min(1, (clientX - r.left) / r.width))
-      onSeek(Math.round(u * (total - 1)))
+      onSeek(Math.min(total - 1, Math.floor(u * total)))
     },
     [onSeek, total],
   )
@@ -37,7 +37,7 @@ export default function Timeline({
   const ticks: number[] = []
   for (let i = 0; i < total; i += stride) ticks.push(i)
 
-  const pctOf = (step: number) => (total <= 1 ? 0 : (step / (total - 1)) * 100)
+  const pctOf = (step: number) => Math.max(0, Math.min(100, step / total * 100))
   const spanStyle = (start: number, end: number) => ({
     left: (start / total) * 100 + '%',
     width: ((end - start) / total) * 100 + '%',
@@ -49,7 +49,13 @@ export default function Timeline({
     <div className="timeline">
       <div
         className="seek"
-        ref={railRef}
+        ref={railRef} role="slider" tabIndex={0} aria-label="編集位置" aria-valuemin={1} aria-valuemax={total}
+        aria-valuenow={Math.floor(time)+1} aria-valuetext={shortLabel(project,time)}
+        onKeyDown={e=>{
+          let t: number
+          switch(e.key){case 'ArrowRight':case 'ArrowUp':t=Math.floor(time)+1;break;case 'ArrowLeft':case 'ArrowDown':t=Math.floor(time)-1;break;case 'Home':t=0;break;case 'End':t=total-1;break;default:return}
+          e.preventDefault();e.stopPropagation();onSeek(Math.max(0,Math.min(t,total-1)))
+        }}
         onPointerDown={(e) => {
           dragging.current = true
           ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -76,7 +82,7 @@ export default function Timeline({
       </div>
 
       <div className="lanes">
-        <div className="lane">
+        <div className="lane" data-track="時代">
           <div className="track">
             {project.eras.map((era) => (
               <button
@@ -92,7 +98,7 @@ export default function Timeline({
             <div className="playhead" style={{ left: playheadLeft }} />
           </div>
         </div>
-        <div className="lane">
+        <div className="lane" data-track="字幕">
           <div className="track">
             {project.captions.map((cap) => (
               <button
@@ -111,7 +117,7 @@ export default function Timeline({
             <div className="playhead" style={{ left: playheadLeft }} />
           </div>
         </div>
-        <div className="lane">
+        <div className="lane" data-track="速度">
           <div className="track">
             {durationKeys.map((key, i) => {
               const end = durationKeys[i + 1]?.t ?? total
@@ -132,21 +138,8 @@ export default function Timeline({
         </div>
       </div>
 
-      <div className="lane-legend">
-        <span>
-          <i className="k era" />
-          時代
-        </span>
-        <span>
-          <i className="k caption" />
-          字幕
-        </span>
-        <span>
-          <i className="k duration" />
-          再生速度
-        </span>
-        <span className="muted">クリップを押すとその頭に移動します</span>
-      </div>
+      <p className="timeline-note">シークで編集位置を決めます。クリップを押すとその先頭へ。</p>
+
     </div>
   )
 }

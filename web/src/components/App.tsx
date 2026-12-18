@@ -65,7 +65,7 @@ export default function App() {
         return
       }
       const copy = duplicateProject(source, source.title)
-      saveProject(copy)
+      if (!saveProject(copy)) { alert('この端末に保存できませんでした。ブラウザの空き容量を確認してください。'); return }
       go('/edit/' + copy.id)
     },
     [account],
@@ -97,7 +97,7 @@ export default function App() {
         </div>
       )
     }
-    return <Editor project={project} account={account} onExit={() => go('/')} />
+    return <Editor key={project.id} project={project} account={account} onExit={() => go('/')} />
   }
 
   if (route.name === 'play') {
@@ -139,7 +139,7 @@ export default function App() {
           onRemix={() => remix(shared.project!)}
         />
         {needSignIn && (
-          <div className="modal-backdrop" onClick={() => setNeedSignIn(false)}>
+          <div className="modal-backdrop player-login" onClick={() => setNeedSignIn(false)}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
               <SignInCard
                 setAccount={(a) => {
@@ -147,7 +147,7 @@ export default function App() {
                   setNeedSignIn(false)
                   if (a && shared.project) {
                     const copy = duplicateProject(shared.project, shared.project.title)
-                    saveProject(copy)
+                    if (!saveProject(copy)) { alert('この端末に保存できませんでした。ブラウザの空き容量を確認してください。'); return }
                     go('/edit/' + copy.id)
                   }
                 }}
@@ -167,7 +167,7 @@ export default function App() {
       onOpen={(id) => go('/edit/' + id)}
       onPlay={(id) => go('/play/' + id)}
       onCreate={(p) => {
-        saveProject(p)
+        if (!saveProject(p)) { alert('この端末に保存できませんでした。ブラウザの空き容量を確認してください。'); return }
         go('/edit/' + p.id)
       }}
     />

@@ -306,7 +306,7 @@ export function EraPanel(props: PanelProps) {
                     onSeek(c.start)
                   }}
                 >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {c.text || '（空）'}
                   </span>
                 </button>

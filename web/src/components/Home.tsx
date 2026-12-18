@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { deleteProject, duplicateProject, listProjects, makeProject, saveProject } from '../project'
+import AtlasPoster from './AtlasPoster'
+import Player from './Player'
+import { makeFeatured } from '../featured'
+import { screeningClock, clockLabel } from '../screening'
 import { GRANULARITIES } from '../time'
 import type { Account } from '../lib/auth'
 import { isAuthConfigured, renderGoogleButton, signInAsGuest, signOut } from '../lib/auth'
@@ -34,9 +38,9 @@ export function SignInCard({
 
   return (
     <div className="card" style={{ textAlign: 'center' }}>
-      <div style={{ fontWeight: 700, marginBottom: 6 }}>編集するには Google 連携が必要です</div>
+      <div style={{ fontWeight: 700, marginBottom: 6 }}>{isAuthConfigured() ? '編集には Google 連携が必要です' : 'この端末で編集する'}</div>
       <div className="faint" style={{ marginBottom: 14 }}>
-        {note ?? '見るだけならログインは要りません。作るときだけ連携してください。'}
+        {note ?? '作品はこの端末のブラウザに保存されます。見るだけならログインは不要です。'}
       </div>
       <div ref={holder} style={{ display: 'flex', justifyContent: 'center' }} />
       {error && (
@@ -47,7 +51,7 @@ export function SignInCard({
       {!isAuthConfigured() && (
         <>
           <div className="faint" style={{ marginBottom: 10 }}>
-            この環境ではまだ Google 連携が設定されていません。
+            ゲストとして、登録せずに編集を試せます。
           </div>
           <button className="btn primary" onClick={() => setAccount(signInAsGuest())}>
             ゲストとして続ける
@@ -97,7 +101,7 @@ function SetupModal({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>新しく作る</h2>
         <p className="faint" style={{ marginTop: 0 }}>
-          時間のきざみと長さは、あとから増減できますが、きざみ自体は変えられません。
+          長さはあとから変更できます。時間のきざみは作成時に決まります。
         </p>
 
         <label className="field" style={{ marginTop: 16 }}>
@@ -223,6 +227,24 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
   const [importing, setImporting] = useState(false)
   const importInput = useRef<HTMLInputElement | null>(null)
 
+  const [featured] = useState(makeFeatured)
+  const [watching, setWatching] = useState(false)
+  const [pending, setPending] = useState<{ kind: 'copy' | 'blank' | 'edit'; id?: string } | null>(null)
+  const act = (action: NonNullable<typeof pending>, signed = account) => {
+    setWatching(false)
+    if (!signed) { setPending(action); return }
+    setPending(null)
+    if (action.kind === 'copy') onCreate(duplicateProject(featured, featured.title + 'のコピー'))
+    else if (action.kind === 'edit' && action.id) onOpen(action.id)
+    else setSetup(true)
+  }
+  useEffect(() => {
+    if (!pending && !setup) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPending(null); setSetup(false) } }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [pending, setup])
+
   const importBackup = async (file: File | undefined) => {
     if (!file) return
     setImporting(true)
@@ -231,7 +253,7 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
       const source = await readProjectBackup(file)
       // Always create a new id: importing must never overwrite a work already on this device.
       const imported = duplicateProject(source, source.title || 'インポートした作品')
-      saveProject(imported)
+      if (!saveProject(imported)) throw new Error('この端末に保存できませんでした。空き容量を確認してください。')
       setProjects(listProjects())
       setImportMessage({ text: `「${imported.title || '無題'}」を読み込みました。既存の作品はそのままです。` })
     } catch (error) {
@@ -244,130 +266,61 @@ export default function Home({ account, setAccount, onOpen, onPlay, onCreate }: 
     }
   }
 
+  if (watching) return <Player project={featured} onClose={() => setWatching(false)}
+    onRemix={() => act({ kind: 'copy' })} remixLabel="見本をコピーして編集" />
+
   return (
-    <div className="shell">
-      <div className="topbar">
-        <h1>勢力図メーカー</h1>
+    <div className="shell studio-home">
+      <header className="topbar studio-mast">
+        <div className="atlas-mark" aria-hidden="true">域</div>
+        <strong>勢力図メーカー</strong><span className="mast-code" aria-hidden="true">ATLAS STUDIO</span>
         <div className="spacer" />
-        {account && (
-          <button
-            className="btn sm ghost"
-            onClick={() => {
-              signOut()
-              setAccount(null)
-            }}
-          >
-            {account.guest ? 'ゲスト' : account.name || 'ログアウト'}
-          </button>
-        )}
-      </div>
+        {account && <button className="btn sm ghost" aria-label="ログアウト"
+          title="ログアウト" onClick={() => { signOut(); setAccount(null) }}>{account.guest ? 'ゲスト' : account.name || 'ログアウト'} · 退出</button>}
+      </header>
 
-      <div className="home">
-        <div className="hero">
-          <h1>勢力図メーカー</h1>
-          <p>
-            国と人物の力関係が、時間とともにどう移り変わったか。業界の再編でも、勢力争いでも、
-            身のまわりの人間関係でも。地図の上で動く一本の流れにして、リンクひとつで見せられます。
-          </p>
-        </div>
-
-        {!account && <SignInCard setAccount={setAccount} />}
-        <div className="row wrap" style={{ marginTop: account ? 0 : 12 }}>
-          {account && (
-            <button className="btn primary" style={{ flex: 1 }} onClick={() => setSetup(true)}>
-              ＋ 新しく作る
-            </button>
-          )}
-          <button
-            className={'btn' + (!account ? ' primary' : '')}
-            style={{ flex: 1 }}
-            disabled={importing}
-            onClick={() => importInput.current?.click()}
-          >
-            {importing ? '読み込み中…' : 'JSONを読み込む'}
-          </button>
-          <input
-            ref={importInput}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              void importBackup(file)
-            }}
-          />
-        </div>
-        {importMessage && (
-          <div
-            className="faint"
-            style={{ color: importMessage.error ? '#ff8b82' : '#8ed6a9', marginTop: 8 }}
-          >
-            {importMessage.text}
+      <main className="home atlas-home">
+        <div className="studio-eyebrow"><i/>動く地図の編集室</div>
+        <h1 className="studio-title"><span>勢力の移り変わりを、</span><wbr/><span>一本の物語に。</span></h1>
+        <p className="studio-intro">地図に人物と出来事を置き、時代ごとの変化を再生できます。</p>
+        <section className="featured-film" aria-label="見本の短編">
+          <div className="film-art"><AtlasPoster project={featured}/></div>
+          <div className="film-copy">
+            <div className="folio-number">上映見本 <span>／</span> 第一集</div>
+            <h2>{featured.title}</h2>
+            <p>蜀から呉へ届いた一通の書簡。二人の使節と、渡し場に市が立つまでをたどる架空の短編です。</p>
+            <div className="film-specs"><span>3場面</span><span>18秒</span><span>架空地図</span></div>
+            <div className="film-actions"><button className="btn primary" onClick={() => setWatching(true)}><span aria-hidden="true">▶</span> 見本を再生</button>
+              <button className="btn ghost" onClick={() => act({ kind: 'copy' })}>コピーして編集</button></div>
           </div>
-        )}
+        </section>
 
-        <div className="section-title" style={{ marginTop: 24 }}>
-          この端末に保存されている作品
-        </div>
-        {projects.length === 0 ? (
-          <div className="card">
-            <div className="faint">まだありません。</div>
-          </div>
-        ) : (
-          projects.map((p) => (
-            <div className="project-row" key={p.id}>
-              <div className="meta">
-                <b>{p.title || '無題'}</b>
-                <span className="faint">
-                  {p.stepCount}ステップ ／ 更新 {new Date(p.updatedAt).toLocaleDateString('ja-JP')}
-                </span>
-              </div>
-              <button className="btn sm" onClick={() => onPlay(p.id)}>
-                再生
-              </button>
-              {account && (
-                <button className="btn sm primary" onClick={() => onOpen(p.id)}>
-                  編集
-                </button>
-              )}
-              <button
-                className="btn sm"
-                title="この作品をJSONファイルに保存"
-                onClick={() => {
-                  try {
-                    downloadProjectBackup(p)
-                  } catch {
-                    alert('バックアップを作成できませんでした。もう一度お試しください')
-                  }
-                }}
-              >
-                バックアップ
-              </button>
-              <button
-                className="btn sm ghost danger"
-                onClick={() => {
-                  if (!confirm(`「${p.title || '無題'}」を削除しますか？`)) return
-                  deleteProject(p.id)
-                  setProjects(listProjects())
-                }}
-              >
-                削除
-              </button>
-            </div>
-          ))
-        )}
-
-        <div className="faint" style={{ marginTop: 24, lineHeight: 1.8 }}>
-          編集中のデータはこの端末のブラウザに保存されます。共有すると、そのときの内容がクラウドに
-          コピーされ、リンクを知っている人が再生できるようになります。
-          「バックアップ」で作品データをJSONファイルとして端末に保存できます。Google連携は不要です。
-          「JSONを読み込む」で、保存しておいたバックアップを別作品として復元できます。読み込みで既存作品は上書きされません。
-          <br />
-          アップロードする画像は、あなたが権利を持っているものだけにしてください。
-        </div>
-      </div>
-
+        <section className="library-shelf" aria-label="この端末の作品">
+          <div className="shelf-header"><div><div className="studio-eyebrow">制作棚</div><h2>この端末の作品 <small>{projects.length}</small></h2></div>
+          <div className="shelf-actions"><button className="btn" onClick={() => act({ kind: 'blank' })}>＋ 白紙から作る</button>
+            <button className="btn ghost" disabled={importing} onClick={() => importInput.current?.click()}>{importing ? '読み込み中…' : 'JSONを読み込む'}</button></div></div>
+          <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={e=>{
+            const file=e.target.files?.[0]; e.target.value=''; void importBackup(file)
+          }}/>
+          {importMessage && <div role="status" className={'import-status' + (importMessage.error?' warning':'')}>{importMessage.text}</div>}
+          {projects.length === 0 ? <div className="empty-shelf"><span className="empty-symbol" aria-hidden="true">▤</span><div><b>作品はまだありません</b><p>見本をコピーすると、字幕や国の名前から書き換えられます。</p></div></div>
+          : projects.map((p,i)=><article key={p.id} className="shelf-row">
+              <div className="shelf-index" aria-hidden="true">{String(i+1).padStart(2,'0')}</div>
+              <div className="shelf-meta"><b>{p.title || '無題'}</b><span>上映 {clockLabel(screeningClock(p).total)} ・ {p.stepCount}ステップ ・ {new Date(p.updatedAt).toLocaleDateString('ja-JP')}</span></div>
+              <div className="shelf-tools"><button className="btn sm" onClick={()=>onPlay(p.id)}>再生</button>
+              <button className="btn sm" onClick={()=>act({kind:'edit', id:p.id})}>編集</button>
+              <details className="more-tools"><summary aria-label={(p.title || '無題')+'のその他の操作'}>•••</summary><div>
+                <button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');try{downloadProjectBackup(p)}catch{alert('バックアップを作成できませんでした')}}}>JSONを保存</button>
+                <button className="danger" onClick={()=>{if(confirm('「'+(p.title||'無題')+'」を削除しますか？')){if (!deleteProject(p.id)) {setImportMessage({text:'この端末の作品を削除できませんでした。',error:true});return};setProjects(listProjects())}}}>作品を削除</button>
+              </div></details></div></article>)}
+        </section>
+        <details className="storage-note"><summary>保存と共有について</summary><p>編集中のデータはこの端末のブラウザに保存されます。JSONを読み込むと別作品として復元され、既存の作品は変わりません。共有リンクを発行したときだけ、その時点の作品がサーバにコピーされます。画像は権利を持つものだけを使ってください。</p></details>
+      </main>
+      {pending && <div className="modal-backdrop" onClick={()=>setPending(null)}>
+        <div className="modal" role="dialog" aria-modal="true" aria-label="編集を始める" onClick={e=>e.stopPropagation()}>
+          <SignInCard setAccount={a=>{setAccount(a);if(a)act(pending,a)}} note={pending.kind==='copy'?'見本はそのまま残し、自分用のコピーを開きます。':undefined}/>
+          <button className="btn ghost block" autoFocus onClick={()=>setPending(null)}>キャンセル</button>
+        </div></div>}
       {setup && <SetupModal onClose={() => setSetup(false)} onCreate={onCreate} />}
     </div>
   )

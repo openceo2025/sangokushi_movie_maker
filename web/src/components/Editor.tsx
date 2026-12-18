@@ -24,6 +24,8 @@ import {
   upsertDurationKey,
 } from '../duration'
 import { buildScene, placementAt, buildCountryStates } from '../render/scene'
+import { clockLabel } from '../screening'
+import useScreening from './useScreening'
 import { fullLabel } from '../time'
 import { clampSpan, normalizeEras } from '../tracks'
 import {
@@ -66,8 +68,7 @@ interface Props {
 export default function Editor({ project: initial, account, onExit }: Props) {
   const store = useProjectStore(initial)
   const { project, update } = store
-  const [time, setTime] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const { frameTime: time, time: rawTime, playing, setPlaying, seek: seekPosition, toggle, clock } = useScreening(project)
   const [tab, setTab] = useState<Tab>('era')
   const [selection, setSelection] = useState<Selection>(null)
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null)
@@ -91,43 +92,15 @@ export default function Editor({ project: initial, account, onExit }: Props) {
     window.setTimeout(() => setToast(null), 2400)
   }, [])
 
-  // --- 再生 -----------------------------------------------------------------
-  useEffect(() => {
-    if (!playing) return
-    let raf = 0
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = (now - last) / 1000
-      last = now
-      setTime((t) => {
-        const next = t + dt / Math.max(0.05, durationAt(project, t))
-        if (next >= project.stepCount - 0.001) {
-          setPlaying(false)
-          return project.stepCount - 0.001
-        }
-        return next
-      })
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, project, project.stepCount])
-
-  const seek = useCallback(
-    (s: number) => {
-      setPlaying(false)
-      setTime(Math.max(0, Math.min(s, project.stepCount - 1)))
-    },
-    [project.stepCount],
-  )
-
+  const seek = useCallback((step: number) => seekPosition(Math.max(0, Math.min(step, project.stepCount - 1))), [seekPosition, project.stepCount])
+  const chapter = project.eras.findIndex(s => step >= s.start && step < s.end)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return
+      if (fullscreen || settings || share.open || e.isComposing || target?.closest('input, textarea, select, button, summary, a, [role="slider"], [contenteditable="true"]')) return
       if (e.key === ' ') {
         e.preventDefault()
-        setPlaying((p) => !p)
+        toggle()
       } else if (e.key === 'ArrowLeft') {
         seek(step - 1)
       } else if (e.key === 'ArrowRight') {
@@ -140,7 +113,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [seek, step, store])
+  }, [seek, step, store, toggle, fullscreen, settings, share.open])
 
   // --- プレビュー上のドラッグ ------------------------------------------------
   const onMove = useCallback(
@@ -268,20 +241,22 @@ export default function Editor({ project: initial, account, onExit }: Props) {
   const ghostWarlord = ghost ? project.warlords.find((w) => w.id === ghost.id) : null
 
   return (
-    <div className="shell">
-      <div className="topbar">
-        <button className="icon-btn" onClick={onExit} aria-label="もどる">
+    <div className="shell studio-editor">
+      <div className="topbar editor-top">
+        <button className="icon-btn" onClick={() => { if (store.flush()) onExit(); else showToast('端末に保存できません。JSONでバックアップしてください。') }} aria-label="もどる">
           ←
         </button>
         <input
           className="title-input"
+          aria-label="作品名"
           value={project.title}
           onChange={(e) => update((p) => ({ ...p, title: e.target.value }), 'replace')}
         />
-        <button className="icon-btn" onClick={() => setSettings(true)} aria-label="設定">
+        <span className={'save-status '+store.saveState} role="status" title={store.saveState==='saved'?'この端末に保存済み':undefined}>{store.saveState==='saved'?'保存済み':store.saveState==='pending'?'保存中':'保存失敗'}</span>
+        <button className="icon-btn" onClick={() => { setPlaying(false);setSettings(true) }} aria-label="設定">
           ⚙
         </button>
-        <button className="btn sm" title="編集中の内容をJSONファイルに保存" onClick={() => {
+        <button className="btn sm backup-btn" title="編集中の内容をJSONファイルに保存" aria-label="バックアップ" onClick={() => {
           try {
             downloadProjectBackup(project)
             showToast('バックアップのダウンロードを開始しました')
@@ -289,9 +264,9 @@ export default function Editor({ project: initial, account, onExit }: Props) {
             showToast('バックアップを作成できませんでした。もう一度お試しください')
           }
         }}>
-          バックアップ
+          <span className="long-label">バックアップ</span><span className="short-label">JSON</span>
         </button>
-        <button className="btn sm primary" onClick={doShare}>
+        <button className="btn sm primary" onClick={() => { setPlaying(false);setShare({open:true}) }}>
           共有
         </button>
       </div>
@@ -299,6 +274,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
       <div className="workspace">
         <div className="left">
           <div className="stage-holder">
+            <div className="monitor-line"><span><i/> プレビュー</span><span>場面 {chapter+1} / {project.eras.length}</span></div>
             <Stage
               scene={scene}
               interactive
@@ -420,21 +396,19 @@ export default function Editor({ project: initial, account, onExit }: Props) {
 
           <div className="transport">
             <button className="icon-btn" onClick={() => seek(step - 1)} aria-label="1つ戻る">
-              ⏮
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 3v10m9-10L6 8l6 5"/></svg>
             </button>
             <button
               className="icon-btn play"
-              onClick={() => {
-                if (time >= project.stepCount - 0.01) setTime(0)
-                setPlaying((p) => !p)
-              }}
+              aria-label={playing ? "一時停止" : "再生"}
+              onClick={toggle}
             >
               {playing ? '❚❚' : '▶'}
             </button>
             <button className="icon-btn" onClick={() => seek(step + 1)} aria-label="1つ進む">
-              ⏭
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M13 3v10M4 3l6 5-6 5"/></svg>
             </button>
-            <div className="now">{fullLabel(project, time)}</div>
+            <div className="now"><b>{fullLabel(project, time)}</b><small>{clockLabel(clock.elapsed(rawTime))} / {clockLabel(clock.total)}</small></div>
             <div className="spacer" />
             <button
               className="icon-btn"
@@ -452,8 +426,8 @@ export default function Editor({ project: initial, account, onExit }: Props) {
             >
               ↷
             </button>
-            <button className="icon-btn" onClick={() => setFullscreen(true)} aria-label="全画面で再生">
-              ⛶
+            <button className="btn sm screening-btn" onClick={() => { if (rawTime >= project.stepCount) seek(0);setPlaying(false);setFullscreen(true) }} aria-label="全画面で再生">
+              上映
             </button>
           </div>
 
@@ -462,15 +436,16 @@ export default function Editor({ project: initial, account, onExit }: Props) {
             time={time}
             onSeek={seek}
             selectedCaptionId={selectedCaptionId}
-            onSelectCaption={setSelectedCaptionId}
+            onSelectCaption={(id)=>{setSelectedCaptionId(id);setTab('era')}}
           />
         </div>
 
         <div className="right">
-          <div className="tabs">
+          <div className="tabs" aria-label="編集対象">
             {TABS.map((t) => (
               <button
                 key={t.key}
+                aria-pressed={tab===t.key}
                 className={'tab' + (tab === t.key ? ' active' : '')}
                 onClick={() => setTab(t.key)}
               >
@@ -592,7 +567,7 @@ export default function Editor({ project: initial, account, onExit }: Props) {
                     relations: p.relations.map((r) => ({ ...r, ...clampSpan(r, n) })),
                     durationKeys: normalizeDurationKeys(p, n),
                   }))
-                  setTime((t) => Math.min(t, n - 1))
+                  seekPosition(Math.min(time, n - 1))
                 }}
               />
               <span className="faint">
@@ -612,7 +587,10 @@ export default function Editor({ project: initial, account, onExit }: Props) {
       {share.open && (
         <div className="modal-backdrop" onClick={() => setShare({ open: false })}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>共有する</h2>
+            <h2>再生リンクを共有</h2>
+            {!share.url && !share.busy && !share.error && <p className="muted">{account?.token
+              ? 'リンクを発行すると、いまの作品と画像が共有サーバーにコピーされます。リンクを知っている人が再生できます。'
+              : 'ゲストではリンクを発行できません。端末への保存・再生・JSONバックアップはそのまま使えます。共有にはGoogle連携と共有サーバーが必要です。'}</p>}
             {share.busy && <p className="muted">アップロードしています…</p>}
             {share.error && <p style={{ color: '#ff8b82' }}>{share.error}</p>}
             {share.url && (
@@ -661,9 +639,9 @@ export default function Editor({ project: initial, account, onExit }: Props) {
                 <button className="btn" onClick={() => setShare({ open: false })}>
                   閉じる
                 </button>
-                <button className="btn primary" onClick={doShare}>
-                  もう一度
-                </button>
+                {account?.token && <button className="btn primary" onClick={doShare}>
+                  {share.error ? 'もう一度' : 'リンクを発行'}
+                </button>}
               </div>
             )}
           </div>

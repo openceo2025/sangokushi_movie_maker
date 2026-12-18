@@ -59,22 +59,25 @@ interface StoreShape {
   [id: string]: Project
 }
 
+function readStoreStrict(): StoreShape {
+  const raw = localStorage.getItem(STORE_KEY)
+  if (raw === null) return {}
+  const value = JSON.parse(raw)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('作品一覧を読み取れませんでした')
+  return value
+}
+
 function readStore(): StoreShape {
-  try {
-    const raw = localStorage.getItem(STORE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
+  try { return readStoreStrict() } catch { return {} }
 }
 
 function writeStore(store: StoreShape) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store))
+    return true
   } catch (err) {
     console.warn('保存に失敗しました', err)
+    return false
   }
 }
 
@@ -87,15 +90,19 @@ export function loadProject(id: string): Project | null {
 }
 
 export function saveProject(project: Project) {
-  const store = readStore()
-  store[project.id] = { ...project, updatedAt: Date.now() }
-  writeStore(store)
+  try {
+    const store = readStoreStrict()
+    store[project.id] = { ...project, updatedAt: Date.now() }
+    return writeStore(store)
+  } catch { return false }
 }
 
 export function deleteProject(id: string) {
-  const store = readStore()
-  delete store[id]
-  writeStore(store)
+  try {
+    const store = readStoreStrict()
+    delete store[id]
+    return writeStore(store)
+  } catch { return false }
 }
 
 /** 共有リンクから編集に入るときは、必ず自分の手元へコピーしてから編集させる。 */
